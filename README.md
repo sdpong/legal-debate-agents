@@ -11,9 +11,9 @@
 | Claude | `DEFAULT_PROVIDER=anthropic`，`DEFAULT_MODEL=...`，默认读取 `ANTHROPIC_API_KEY` |
 | Mock | 默认，无 Key、用于 API/工作流测试 |
 
-为每个 Agent 扩展独立 `ModelRoute` 即可实现“原告用模型 A、被告用模型 B、法官用模型 C”。生产环境应把路由放入数据库/配置中心，并启用审批与审计。
+当前服务端禁止请求直接指定模型路由；请通过受信任的服务端配置设置模型。后续可增加服务端管理的角色路由白名单。
 
-接口请求可带 `routes` 来覆盖角色的默认模型，只有 Key 的**环境变量名**可出现，绝不能提交真实 Key：
+以下为未来服务端角色路由的示意，当前 API 会拒绝请求中的 `routes`：
 
 ```json
 {

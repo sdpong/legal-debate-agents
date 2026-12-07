@@ -1,6 +1,9 @@
 import os
+import hmac
 from fastapi import FastAPI, HTTPException, Query, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from .models import CaseRequest, CaseResult, Authority, Evidence, HumanReviewRequest
 from .providers import ModelRoute, ProviderError
 from .graph import run_case
@@ -10,7 +13,8 @@ from .ocr import OcrError
 from .audit import AuditStore
 
 app = FastAPI(title="LegalDebateAgents", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "http://127.0.0.1:8000,http://localhost:8000").split(","), allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+app.mount("/legal-debate", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "..", "web"), html=True), name="workbench")
+app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "http://127.0.0.1:8000,http://localhost:8000").split(","), allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
 
 @app.middleware("http")
 async def strip_reverse_proxy_prefix(request, call_next):
@@ -18,6 +22,13 @@ async def strip_reverse_proxy_prefix(request, call_next):
     prefix = "/legal-debate-api"
     if request.scope["path"] == prefix or request.scope["path"].startswith(prefix + "/"):
         request.scope["path"] = request.scope["path"][len(prefix):] or "/"
+    expected = os.getenv("LEGAL_DEBATE_ACCESS_TOKEN")
+    if request.scope["path"] != "/health" and not request.scope["path"].startswith("/legal-debate/") and request.scope["path"] != "/legal-debate":
+        if not expected:
+            return JSONResponse({"detail": "Access token is not configured"}, status_code=503)
+        supplied = request.headers.get("authorization", "")
+        if not hmac.compare_digest(supplied, "Bearer " + expected):
+            return JSONResponse({"detail": "Authentication required"}, status_code=401)
     return await call_next(request)
 store = AuthorityStore(os.getenv("AUTHORITY_STORE_PATH", "data/authorities.json"))
 evidence_store = EvidenceStore(os.getenv("EVIDENCE_STORE_PATH", "data/evidence"))
@@ -59,6 +70,8 @@ def submit_human_review(case_id: str, review: HumanReviewRequest):
 
 @app.post("/cases/debate", response_model=CaseResult)
 async def debate(case: CaseRequest):
+    if case.routes:
+        raise HTTPException(status_code=400, detail="Client-supplied model routes are disabled; configure models on the server")
     # Retrieval assists counsel but never silently replaces user-provided law.
     retrieved = store.search(" ".join([case.facts, *(x.question for x in case.issues)]))
     known = {x.authority_id for x in case.authorities}

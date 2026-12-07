@@ -1,0 +1,18 @@
+serverAddr = "127.0.0.1"
+serverPort = 5443
+auth.method = "token"
+auth.token = "{{ .Envs.XHELP_FRP_TOKEN }}"
+
+[[proxies]]
+name = "legal-debate-agent-http"
+type = "http"
+localIP = "127.0.0.1"
+localPort = 18112
+customDomains = ["agent.nonsoft.com"]
+
+[[proxies]]
+name = "legal-debate-agent-https"
+type = "https"
+localIP = "127.0.0.1"
+localPort = 18113
+customDomains = ["agent.nonsoft.com"]
